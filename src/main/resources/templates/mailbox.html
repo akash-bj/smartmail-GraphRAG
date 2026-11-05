@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mailbox - SmartMail</title>
+    <link rel="stylesheet" th:href="@{/style.css}">
+</head>
+<body>
+<div class="container">
+    <aside class="sidebar">
+        <a class="sidebar-brand" href="/">SmartMail</a>
+        <p class="sidebar-note">Simple AI inbox</p>
+        <a class="sidebar-link" href="/mailbox">Inbox</a>
+        <a class="sidebar-link" href="/sync">Sync Zoho Mail</a>
+    </aside>
+
+    <section class="mail-list">
+        <div class="list-header">
+            <h2>Inbox</h2>
+            <span th:text="${#lists.size(emails)} + ' emails'">0 emails</span>
+        </div>
+        <a class="mail-link" th:each="email : ${emails}" th:href="@{/mail/{id}(id=${email.id})}">
+            <article class="mail-item"
+                     th:classappend="${(email.tone != null ? ' tone-' + #strings.toLowerCase(email.tone) : ' tone-neutral') + (selected != null and selected.id == email.id ? ' active' : '')}">
+                <h4 th:text="${email.subject}">Subject</h4>
+                <p th:text="${email.senderEmail}">sender@example.com</p>
+                <small th:if="${email.summary != null}" th:text="${email.summary}">Summary</small>
+            </article>
+        </a>
+        <p class="list-empty" th:if="${#lists.isEmpty(emails)}">No emails yet. Use Sync Zoho Mail.</p>
+    </section>
+
+    <main class="mail-content">
+        <div class="notice" th:if="${message}" th:text="${message}">Message</div>
+        <div class="empty-state" th:if="${analysisError}">
+            <h2>Analysis unavailable</h2>
+            <p th:text="${analysisError}">Please try again later.</p>
+        </div>
+        <div th:if="${selected != null}">
+            <header class="mail-header">
+                <div>
+                    <h2 th:text="${selected.subject}">Subject</h2>
+                    <p><strong>From:</strong> <span th:text="${selected.senderEmail}">sender</span></p>
+                </div>
+                <a class="button reanalyze-btn" th:href="@{/reanalyze/{id}(id=${selected.id})}">Re-Analyze</a>
+            </header>
+            <section class="mail-card"><h3>Body</h3><p class="mail-body" th:text="${selected.body}">Body</p></section>
+            <section class="mail-card"><h3>Tone</h3><p th:text="${selected.tone ?: 'Not analyzed'}">Neutral</p></section>
+            <section class="mail-card"><h3>Summary</h3><p th:text="${selected.summary ?: 'Not analyzed'}">Summary</p></section>
+            <section class="mail-card"><h3>Suggested Reply</h3><p class="mail-body" th:text="${selected.reply ?: 'Not analyzed'}">Reply</p></section>
+        </div>
+        <div class="empty-state" th:if="${selected == null and analysisError == null}">
+            <h2>Select a Mail</h2><p>Click an email from the list to view it.</p>
+        </div>
+    </main>
+</div>
+</body>
+</html>
