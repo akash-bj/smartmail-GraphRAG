@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboard - GraphSCRIBE</title>
+    <link rel="stylesheet" th:href="@{/style.css}">
+    <script defer src="https://cdn.jsdelivr.net/npm/vis-network@10.1.5/standalone/umd/vis-network.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+    <script defer th:src="@{/js/dashboard.js}"></script>
+</head>
+<body th:data-base="@{/}">
+<div class="container">
+    <aside class="sidebar">
+        <a class="sidebar-brand" th:href="@{/}">GraphSCRIBE</a>
+        <a class="sidebar-link" th:href="@{/mailbox}">Inbox</a>
+        <a class="sidebar-link" aria-current="page" th:href="@{/dashboard}">Dashboard</a>
+    </aside>
+    <main class="mail-content dashboard">
+        <h1>Dashboard</h1>
+        <section class="mail-card">
+            <h2>Knowledge graph</h2>
+            <div id="filters" role="group" aria-label="Visible node types"></div>
+            <label for="node-search">Find a node</label>
+            <input id="node-search" type="search" placeholder="Name, subject, or identifier">
+            <ul id="matches"></ul>
+            <p id="graph-status" role="status">Loading graph…</p>
+            <div class="graph-layout"><div id="network" aria-label="Interactive mail knowledge graph"></div>
+                <aside id="inspect"><h3>Node details</h3><p>Select a node to inspect its connections.</p></aside>
+            </div>
+        </section>
+        <h2>Mailbox analytics</h2>
+        <p id="analytics-status" role="status"></p>
+        <div class="charts">
+            <section class="mail-card"><h3>Email Categories</h3><canvas id="categories"></canvas></section>
+            <section class="mail-card"><h3>Sentiment Distribution</h3><canvas id="sentiment"></canvas></section>
+            <section class="mail-card"><h3>Pending vs. Completed Action Items</h3><canvas id="actionItems"></canvas></section>
+        </div>
+    </main>
+</div>
+</body>
+</html>

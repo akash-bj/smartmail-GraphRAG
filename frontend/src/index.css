@@ -1,0 +1,257 @@
+@import './style.css';
+
+@property --core-light {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #22d3ee;
+}
+@property --core-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #22d3ee;
+}
+.neural-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+}
+.core-art {
+  --core-light: #22d3ee;
+  --core-accent: #22d3ee;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition:
+    --core-light 0.7s,
+    --core-accent 0.7s;
+}
+.core-art svg {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: visible;
+}
+.spatial .core-art {
+  inset: 32%;
+  z-index: 1;
+}
+.core-aura {
+  position: absolute;
+  inset: 3%;
+  background: radial-gradient(
+    ellipse closest-side,
+    color-mix(in srgb, var(--core-light) 28%, transparent),
+    transparent
+  );
+}
+.core-aura.accent {
+  inset: 8% -3% 6% 11%;
+  background: radial-gradient(
+    ellipse closest-side,
+    color-mix(in srgb, var(--core-accent) 26%, transparent),
+    transparent
+  );
+  animation: core-breathe 4s ease-in-out infinite alternate;
+}
+.core-retrieving {
+  --core-light: #38bdf8;
+  --core-accent: #a855f7;
+}
+.core-urgent {
+  --core-light: #f43f5e;
+  --core-accent: #f59e0b;
+}
+.core-booked {
+  --core-light: #10b981;
+  --core-accent: #10b981;
+}
+.core-muted {
+  --core-light: #64748b;
+  --core-accent: #64748b;
+}
+.core-muted svg {
+  opacity: 0.72;
+  filter: saturate(0.45);
+}
+.gimbal {
+  transform-origin: 0 0;
+  animation: gimbal-turn var(--cycle) ease-in-out var(--phase) infinite
+    alternate;
+}
+.circuit {
+  animation: circuit-travel var(--cycle) linear var(--phase) infinite;
+}
+.core-retrieving .gimbal,
+.core-retrieving .circuit {
+  animation-duration: 3s;
+}
+.core-retrieving .accent,
+.core-urgent .accent {
+  animation-duration: 1.15s;
+}
+.core-booked .core-orbits {
+  animation: booking-spin 1.15s cubic-bezier(0.3, 0.05, 0.12, 1) both;
+}
+.prism {
+  filter: drop-shadow(
+    0 0 4px color-mix(in srgb, var(--core-light) 50%, transparent)
+  );
+  animation: prism-hover 4s ease-in-out infinite alternate;
+}
+@keyframes gimbal-turn {
+  from {
+    transform: rotate(-11deg) scaleY(0.78);
+  }
+  to {
+    transform: rotate(14deg) scaleY(1.12);
+  }
+}
+@keyframes circuit-travel {
+  to {
+    stroke-dashoffset: -43;
+  }
+}
+@keyframes booking-spin {
+  from {
+    transform: rotate(-360deg);
+  }
+  to {
+    transform: rotate(0);
+  }
+}
+@keyframes core-breathe {
+  from {
+    opacity: 0.2;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+@keyframes prism-hover {
+  from {
+    transform: translateY(-1.6px);
+  }
+  to {
+    transform: translateY(1.6px);
+  }
+}
+.neural-scene[data-visible='false'] * {
+  animation-play-state: paused;
+}
+.panel,
+.explore-layout .explore-panel,
+.explore-analytics .explore-panel {
+  background: linear-gradient(145deg, #172033cc, #0d1322ec 52%);
+  border: 1px solid #ffffff14;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px #ffffff08,
+    0 20px 50px #02040b65;
+}
+.panel-top {
+  padding: 16px 20px;
+  border-color: #ffffff0d;
+}
+.telemetry.panel {
+  background:
+    radial-gradient(ellipse at 15% 30%, #14303c70, transparent 58%),
+    linear-gradient(120deg, #101c29, #111827 62%, #171827);
+}
+.telemetry .hero {
+  padding: 16px clamp(12px, 2vw, 30px);
+  gap: clamp(8px, 1.5vw, 24px);
+}
+.orb-slot,
+.auth-art .orb-field {
+  background: none;
+}
+.orb-slot {
+  height: clamp(155px, 15vw, 214px);
+  flex-basis: 36%;
+}
+.hero-copy h2 {
+  letter-spacing: -0.05em;
+  line-height: 1.12;
+  margin: 8px 0;
+}
+.hero-copy .primary,
+.signin .primary {
+  border-radius: 10px;
+  padding: 10px 15px;
+  background: linear-gradient(150deg, #a2f5ef, #54d9df 55%, #37bccd);
+  box-shadow:
+    inset 0 1px #ffffff85,
+    0 5px 20px #19bed21a;
+}
+.action-row {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 20px 15px;
+}
+.action-row button {
+  border-color: #ffffff14;
+  border-radius: 9px;
+  background: #ffffff05;
+  color: #b9c9d9;
+  padding: 7px 11px;
+}
+.telemetry .ask-inline {
+  margin: 0 20px 18px;
+  border-color: #ffffff12;
+  background: #070e18a8;
+  border-radius: 10px;
+}
+.glass-dialog {
+  border-color: #ffffff1f;
+  border-radius: 20px;
+  background: linear-gradient(130deg, #1b2737, #101725 68%);
+  box-shadow:
+    inset 0 1px #ffffff0b,
+    0 30px 90px #0008;
+}
+.auth-art {
+  background:
+    radial-gradient(ellipse at 45% 48%, #18303c, transparent 75%),
+    linear-gradient(150deg, #142330, #0b121f 65%, #1c1d2a);
+  border-color: #ffffff0e;
+}
+.auth-art .orb-field {
+  margin-bottom: 30px;
+}
+.brand svg {
+  filter: drop-shadow(0 2px 8px #22d3ee26);
+}
+.reader .bodytext {
+  padding: 18px 22px 22px;
+  line-height: 1.8;
+}
+@media (max-width: 650px) {
+  .telemetry .hero {
+    padding: 12px;
+    gap: 9px;
+  }
+  .auth-art .orb-field {
+    margin: 0;
+  }
+  .action-row {
+    padding-inline: 12px;
+  }
+  .telemetry .ask-inline {
+    margin-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .core-art * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.spatial-layer {
+  position: absolute;
+  inset: 0;
+}

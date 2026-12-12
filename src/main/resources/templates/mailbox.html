@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mailbox - GraphSCRIBE</title>
+    <link rel="stylesheet" th:href="@{/style.css}">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <script defer th:src="@{/js/mailbox.js}"></script>
+</head>
+<body th:data-base="@{/}" th:data-email-id="${selected?.id}">
+<div class="container">
+    <aside class="sidebar">
+        <a class="sidebar-brand" th:href="@{/}">GraphSCRIBE</a>
+        <a class="sidebar-link" th:href="@{/mailbox}">Inbox</a>
+        <a class="sidebar-link" th:href="@{/dashboard}">Dashboard</a>
+        <form class="sidebar-form" method="post" th:action="@{/sync}"
+              onsubmit="this.querySelector('button').disabled=true">
+            <button class="sidebar-action" type="submit">Sync Zoho Mail</button>
+        </form>
+        <form class="sidebar-form csv-upload" method="post" enctype="multipart/form-data"
+              th:action="@{/mailbox/import}" onsubmit="this.querySelector('button').disabled=true">
+            <label for="csv-file">Import email CSV</label>
+            <input id="csv-file" name="file" type="file" accept=".csv,text/csv" required>
+            <button class="sidebar-action" type="submit">Upload and import</button>
+        </form>
+        <form class="sidebar-form" method="post" th:action="@{/mailbox/import/sample}"
+              onsubmit="this.querySelector('button').disabled=true">
+            <button class="sidebar-action" type="submit">Load 200 sample emails</button>
+        </form>
+        <form class="sidebar-form" method="post" th:action="@{/logout}"
+              onsubmit="this.querySelector('button').disabled=true">
+            <button class="sidebar-action" type="submit">Log out</button>
+        </form>
+    </aside>
+
+    <section class="mail-list">
+        <div class="list-header">
+            <h2>Inbox</h2>
+            <span th:text="${#lists.size(emails)} + ' emails'">0 emails</span>
+        </div>
+        <a class="mail-link" th:each="email : ${emails}"
+           th:href="@{/mail/{id}(id=${email.id},page=${currentPage})}">
+            <article class="mail-item"
+                     th:classappend="${(email.tone != null ? ' tone-' + #strings.toLowerCase(email.tone) : ' tone-neutral') + (selected != null and selected.id == email.id ? ' active' : '')}">
+                <h4 th:text="${email.subject}">Subject</h4>
+                <p th:text="${email.senderEmail}">sender@example.com</p>
+                <small th:text="${email.receivedAt != null ? #temporals.format(email.receivedAt, 'yyyy-MM-dd HH:mm') : 'Unknown time'}">Received time</small>
+                <small th:if="${email.summary != null}" th:text="${email.summary}">Summary</small>
+            </article>
+        </a>
+        <nav class="pagination" aria-label="Mailbox pages" th:if="${totalPages > 1}">
+            <a class="page-button" th:if="${hasPrevious}"
+               th:href="@{/mailbox(page=${previousPage})}">Previous</a>
+            <span th:text="'Page ' + (${currentPage} + 1) + ' of ' + ${totalPages}">Page 1 of 1</span>
+            <a class="page-button" th:if="${hasNext}"
+               th:href="@{/mailbox(page=${nextPage})}">Next</a>
+        </nav>
+        <p class="list-empty" th:if="${#lists.isEmpty(emails)}">No emails yet. Sync Zoho Mail or import a CSV.</p>
+    </section>
+
+    <main class="mail-content">
+        <div class="notice" th:if="${message}" th:text="${message}">Message</div>
+        <div class="notice" th:if="${analysisError}" th:text="${analysisError}">Analysis error</div>
+        <div th:if="${selected != null}">
+            <header class="mail-header">
+                <div>
+                    <h2 th:text="${selected.subject}">Subject</h2>
+                    <p><strong>From:</strong> <span th:text="${selected.senderEmail}">sender</span></p>
+                    <p><strong>Received:</strong>
+                        <span th:text="${selected.receivedAt != null ? #temporals.format(selected.receivedAt, 'yyyy-MM-dd HH:mm') : 'Unknown time'}">Received time</span>
+                    </p>
+                </div>
+            </header>
+            <section class="mail-card"><h3>Body</h3><p class="mail-body" th:text="${selected.body}">Body</p></section>
+            <section class="mail-card" th:if="${selected.triage != null}" th:with="t=${selected.triage}">
+                <h3>Triage</h3>
+                <p><strong th:text="${t.category}"></strong> · <span th:text="${t.triageStage}"></span>
+                    · <span th:text="${#numbers.formatPercent(t.confidence, 1, 0)}"></span> confidence</p>
+                <p th:text="|Sentiment: ${t.sentiment}|"></p>
+                <p th:unless="${#lists.isEmpty(t.topics)}" th:text="${#strings.listJoin(t.topics, ', ')}"></p>
+                <ul th:unless="${#lists.isEmpty(t.actionItems)}">
+                    <li th:each="task : ${t.actionItems}" th:text="|${task.description} · ${task.assignee ?: 'Unassigned'} · ${task.dueDate ?: 'No due date'} · ${task.status}|"></li>
+                </ul>
+                <p th:if="${t.meetingRequest != null}" th:text="|${t.meetingRequest.locationOrTopic} · ${t.meetingRequest.proposedStart} – ${t.meetingRequest.proposedEnd}|"></p>
+                <small th:if="${t.llmCallsSkipped > 0}" th:text="|Skipped ${t.llmCallsSkipped} chat call · estimated ${t.latencySavedMs} ms saved|"></small>
+            </section>
+            <section class="mail-card">
+                <h3>GraphRAG reply</h3>
+                <button id="generate" class="button">Generate GraphRAG Reply</button>
+                <span id="reply-status" role="status"></span>
+                <div id="reply-result" hidden>
+                    <p id="muted" class="notice" hidden></p>
+                    <div id="draft">
+                        <label for="final-reply">Final reply</label>
+                        <textarea id="final-reply" rows="8"></textarea>
+                        <button id="copy" class="page-button">Copy Reply</button>
+                        <details><summary>Draft v1 &amp; Critique Notes</summary>
+                            <h4>Draft v1</h4><p class="mail-body" id="draft-v1"></p>
+                            <h4>Critique notes</h4><p class="mail-body" id="critique"></p>
+                        </details>
+                    </div>
+                    <h4>Provenance Citations</h4><ul id="citations"></ul>
+                    <h4>CrewAI Agent Trace</h4><ol id="trace"></ol>
+                </div>
+            </section>
+            <section class="mail-card">
+                <h3>Meeting &amp; Scheduling</h3>
+                <p id="meeting-status" role="status"></p>
+                <button class="page-button" id="check-meeting" th:if="${selected.triage == null}">Check for a meeting proposal</button>
+                <div id="meeting" hidden>
+                    <p class="mail-body" id="meeting-details"></p>
+                    <button id="book" class="button">Confirm &amp; Book</button>
+                    <a class="page-button" th:href="@{/api/emails/{id}/calendar.ics(id=${selected.id})}">Download .ics</a>
+                    <a id="google" class="page-button" target="_blank" rel="noopener noreferrer">Open in Google Calendar</a>
+                </div>
+            </section>
+            <details th:if="${selected.analyzed}" class="mail-card"><summary>Saved analysis</summary>
+                <p th:text="${selected.tone}"></p><p th:text="${selected.summary}"></p><p th:text="${selected.reply}"></p>
+            </details>
+        </div>
+        <div class="empty-state" th:if="${selected == null}">
+            <h2>Select a Mail</h2><p>Click an email from the list to view it.</p>
+        </div>
+        <details class="mail-card assistant">
+            <summary>GraphRAG Assistant</summary>
+            <div id="conversation" aria-live="polite"></div>
+            <div id="starters"><button>Which tasks are still open?</button> <button>What meetings were proposed?</button></div>
+            <form id="chat"><label for="question">Ask about your mail</label>
+                <textarea id="question" required maxlength="4000" rows="2"></textarea>
+                <button class="button">Ask assistant</button><span id="chat-status" role="status"></span>
+            </form>
+        </details>
+    </main>
+</div>
+</body>
+</html>
