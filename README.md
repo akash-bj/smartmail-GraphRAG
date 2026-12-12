@@ -1,39 +1,71 @@
-# GraphSCRIBE
+# SmartMail GraphRAG
 
-GraphSCRIBE turns a Zoho mailbox or CSV export into a searchable email workspace. Spring Boot stores the original messages in MySQL, classifies them, and optionally indexes them in Neo4j. From a message, a reader can inspect extracted tasks, generate a reply with source citations, or review a proposed meeting. The assistant can also answer questions across indexed mail.
+SmartMail helps you answer emails that depend on earlier conversations. It imports messages from Zoho Mail or a CSV file, extracts tasks and meetings, and drafts replies with citations you can check against the original messages.
 
-**Start with the Spring mailbox** to import a first message. Add Neo4j for cross-message retrieval, analytics and scheduling. The React workspace and Python reply service can each run independently of the other. Replies are drafts for review and copying. Calendar confirmation records a meeting in the application graph. Sending mail and creating an event in an external calendar are outside the implemented workflow.
+For example, when someone asks “Can we move it to Friday?”, a similarity search may find several unrelated scheduling requests. SmartMail can also look up the current thread, the sender’s earlier messages and related meetings to identify what “it” refers to.
 
-[Quick start](#quick-start) · [Configuration](#configuration) · [Ingestion](#ingestion) · [Storage](#storage) · [Retrieval and replies](#retrieval-and-replies) · [HTTP reference](#http-reference) · [Source guide](#source-guide) · [Verification](#verification)
+**Replies stay in draft form.** You can review and copy a reply before sending it yourself. Confirming a meeting saves it in SmartMail. You can export it as an iCalendar file for use in another calendar.
+
+[Quick start](#quick-start) · [Configuration](#configuration) · [Ingestion](#ingestion) · [Storage](#storage) · [Retrieval and replies](#retrieval-and-replies) · [HTTP reference](#http-reference) · [Source guide](#source-guide) · [Verification](#verification) · [Troubleshooting](#troubleshooting)
+
+## How it works
+
+| Component | Role |
+|---|---|
+| Spring Boot and MySQL | Import and store messages, classify incoming mail and serve the built-in mailbox. |
+| Neo4j | Index email embeddings and connect messages to people, threads, topics, tasks and meetings. |
+| FastAPI and CrewAI | Optionally run a Python workflow for triage, research, drafting and review. Spring Boot can also draft replies directly. |
+| React and TypeScript | Provide an optional interface for exploring the inbox, graph and analytics. |
+
+With Neo4j enabled, you can compare two retrieval modes on the same email. **Flat RAG** finds messages with similar embeddings. **GraphRAG** adds context from relationships in the graph. Both modes provide evidence for the draft.
 
 ## Quick start
 
-Run commands from the directory containing `pom.xml`. The backend requires JDK 21, a reachable MySQL database, and application login credentials. The wrapper downloads Maven 3.9.11 on first use. Windows users can run `mvnw.cmd`.
+Start with the built-in mailbox. You need **JDK 21** and **MySQL**. The Maven wrapper downloads Maven 3.9.11 on first use. The commands below assume a Bash shell. On Windows, use `mvnw.cmd` for Maven commands.
 
-1. Create a MySQL database (default name `smartmail`) and a user with access to its tables, including schema updates. Configure `DB_URL` if MySQL runs elsewhere. Hibernate uses `ddl-auto=update` and the default JDBC URL requests database creation when the user has permission.
-2. Set the following in your shell or in a private `.env` alongside `pom.xml`. Replace the placeholders with your own values. The repository ignores this file.
+```sh
+git clone https://github.com/akash-bj/smartmail-GraphRAG.git
+cd smartmail-GraphRAG
+chmod +x mvnw start-all.sh
+```
 
-   ```dotenv
-   DB_USER=smartmail_user
-   DB_PASSWORD=<mysql-password>
-   APP_USERNAME=<mailbox-login>
-   APP_PASSWORD=<mailbox-password>
-   NVIDIA_API_KEY=<provider-key>
-   ```
+### Configure the mailbox
 
-3. Run `./mvnw spring-boot:run` and open [the mailbox](http://localhost:8080/mailbox). Sign in with the application credentials. With a chat provider configured, choose **Load 200 sample emails** to import the bundled corpus. This runs synchronously and can make model calls for many rows.
-4. For a first check without model credentials, upload the following UTF-8 CSV with Neo4j disabled (the default). Its explicit automated notification matches a local triage rule. Open the message and look for `GENERAL`, the `Automated Alert` topic and one skipped call.
+Create a MySQL database named `smartmail` and a user with permission to read, write and update its schema. Set `DB_URL` if your database uses a different name or host.
 
-   ```csv
-   message_id,sender_email,subject,body
-   demo-001,notifications@example.org,Build notification,This is an automated notification.
-   ```
+Create a private `.env` file next to `pom.xml` and replace the placeholders. Keep this file out of version control.
+
+```dotenv
+DB_USER=smartmail_user
+DB_PASSWORD=<mysql-password>
+APP_USERNAME=<mailbox-login>
+APP_PASSWORD=<mailbox-password>
+```
+
+### Import your first email
+
+```sh
+./mvnw spring-boot:run
+```
+
+Open the [mailbox](http://localhost:8080/mailbox) and sign in with `APP_USERNAME` and `APP_PASSWORD`. Leave Neo4j disabled for this first check. Save the following as `demo.csv` in UTF-8 and upload it through the mailbox.
+
+```csv
+message_id,sender_email,subject,body
+demo-001,notifications@example.org,Build notification,This is an automated notification.
+```
+
+Open **Build notification**. The local rule should classify it as `GENERAL`, assign the topic `Automated Alert` and skip one model call. This example works without an API key.
+
+To try model-based classification and drafting, add `NVIDIA_API_KEY=<your-key>` to `.env` for the default provider and restart Spring Boot. Choose **Load 200 sample emails** to import the [synthetic mailbox](datasets/corporate_emails_200.csv). The import runs synchronously and can make many model calls. For a GraphRAG demo, [enable Neo4j](#enable-the-graph) before importing.
+
+Use synthetic data for demos. Model and embedding providers may receive email content. Check your provider settings before importing private mail.
 
 For a packaged backend, run `./mvnw package` and then `java -jar target/ai-mail-0.0.1-SNAPSHOT.jar`. Maven includes the templates, static resources and sample CSV in the JAR. The React build and Python service have their own launch commands.
 
 ### Start all three local services together
 
-From the project root, run:
+Stop the standalone Spring Boot process first. From the project root, run
 
 ```sh
 ./start-all.sh
@@ -121,7 +153,7 @@ Manual and scheduled syncs enter the same synchronized `EmailService.sync()` met
 
 ### CSV contract
 
-The parser accepts UTF-8, an optional byte-order mark, standard quoted fields, embedded commas and multiline bodies. It trims and lowercases headers and converts spaces and hyphens to underscores. For each field it uses the first nonblank alias in the order shown.
+The CSV parser accepts UTF-8, an optional byte-order mark, standard quoted fields, embedded commas and multiline bodies. It trims and lowercases headers and converts spaces and hyphens to underscores. For each field it uses the first nonblank alias in the order shown.
 
 | Field | Accepted headers |
 |---|---|
@@ -152,7 +184,7 @@ The Java HTTP client uses a 10-second connection timeout and 45-second model req
 
 **MySQL** holds the mailbox of record in `emails`. JPA uses an identity-generated numeric `id`, unique `zoho_message_id` (100 characters), `sender_email` (320), `subject` (1000), `body` (MEDIUMTEXT), nullable `received_at` and a creation timestamp. Legacy analysis occupies `tone` (20), `summary` and `reply` (TEXT). `ingest_envelope` and `triage_json` store JSON, and `graph_indexed` tracks projection success. Legacy rows without an envelope derive their graph ID from the Zoho key. The repository uses a pessimistic write lock for ingestion lookups. Its mailbox projection omits bodies and orders by received time descending, nulls last, then ID descending.
 
-For an existing SmartMail database, inspect its schema before applying the provided one-time SQL. The legacy migration adjusts the identity ID and body type and adds receipt time. The GraphSCRIBE migration adds both JSON columns and the indexing flag. These scripts contain unconditional ALTER statements and are separate from Hibernate's schema update. [Legacy migration](docs/migration.sql) · [GraphSCRIBE migration](docs/graphscribe-migration.sql)
+Before connecting an existing database, back it up and compare its schema with the current `Email` entity. Hibernate uses `ddl-auto=update` and may change the schema at startup.
 
 **Neo4j** projects the full body, subject, receipt time, triage metrics and embedding onto an Email node. Embedding input uses the subject plus the bounded body excerpt. Startup creates uniqueness constraints for the seven keys below and verifies the label, property, dimensions and cosine metric of `email_embedding_index` on `Email.embedding`.
 
@@ -172,7 +204,7 @@ One parameterized write replaces the message's routing and topic relationships, 
 
 | Operation | Evidence and behavior |
 |---|---|
-| FlatRAG | Starts with the incoming SQL message, then queries the cosine index using the source email's stored vector. Requests top K + 1, excludes the root and keeps up to K neighbors with similarity scores. |
+| Flat RAG | Starts with the incoming SQL message, then queries the cosine index using the source email's stored vector. Requests top K + 1, excludes the root and keeps up to K neighbors with similarity scores. |
 | GraphRAG | Adds up to five earlier dated messages from the sender, thread messages, relevant open tasks and related meetings. Task and meeting selection can use the sender, shared topics, assignee/participant and thread as applicable. Sender-history sentiment is listed chronologically. |
 | Context bundle | `contextText` labels the source of each fact. `citations` has deduplicated `emailIds`, `topics` and `taskIds`. A missing graph projection can yield only incoming-mail evidence. |
 | Native Java reply | Checks spam and informational mail for muting, drafts, then critiques and refines. Negative sentiment requests an empathetic formal tone, neutral a crisp professional tone, positive a warm collaborative tone. It checks ISO dates against evidence, rejects unknown citation IDs and requires the source email citation. |
@@ -228,7 +260,7 @@ The sidecar has three application routes on port 8001. `GET /health` reports gra
 
 The React mailbox adapter follows Spring's HTML pagination links and extracts list rows and individual message details from the Thymeleaf markup. It pairs graph and mailbox records only when sender, subject and receipt time match unambiguously. Preserve the template selectors, headings and date format when editing the mailbox. Details are cached per reload and fetched with up to three background workers. The API client handles cookies, expired sessions and a one-time CSRF refresh on applicable 403 responses. Graph and sidecar health are displayed separately from mailbox availability.
 
-## Sample data and evaluation
+## Sample data
 
 The bundled CSV contains 200 synthetic emails for trying the import flow. It is packaged with Maven so the sample import works from the application JAR. [CSV](datasets/corporate_emails_200.csv)
 
@@ -247,10 +279,9 @@ Java packages below are relative to [com.example.ai_mail](src/main/java/com/exam
 | `service/` graph reads and generation | `GraphSessions`, `RagEvidenceReader`, `FlatRagRetrievalService`, `GraphRagRetrievalService`, `ReplyGenerationService`, `CrewAiClientService`, `GraphChatService`, `CalendarService`, `CalendarExport` and `DashboardService` |
 | [Spring resources](src/main/resources) | Properties, templates, shared CSS and mailbox/dashboard JavaScript |
 | [React sources](frontend/src) | `main.tsx` mounts `App.tsx`. `lib/` contains typed API and mailbox adapters. `Entry` handles login/import, `Studio` replies/calendar, `Assistant` chat, `Explore` graph/charts, `UI` shared dialogs/branding and `components/three/` visual scenes. CSS is in `index.css`, `style.css` and `Explore.css` |
-| [Frontend build](frontend) | Vite, TypeScript, React 19, Tailwind 4, Lucide, React Markdown, D3 force, Recharts and Three.js with React Three Fiber/Drei. The lockfile pins the npm dependency tree. Identical GLB assets exist in `orb/` and `frontend/public/models/`. The current orb scene is rendered in code |
+| [Frontend build](frontend) | Vite, TypeScript, React 19, Tailwind 4, Lucide, React Markdown, D3 force, Recharts and Three.js with React Three Fiber/Drei. The lockfile pins the npm dependency tree. |
 | [Python service](agent-service) | `main.py` owns HTTP routes and graph lifespan, `agents.py` provider and role configuration, `tasks.py` contracts, orchestration and citation checks, `tools.py` approved queries and Neo4j access. Requirements pin CrewAI 1.15.47 and constrain FastAPI, Uvicorn, Pydantic, Neo4j driver, dotenv, pytest and HTTPX |
 | [Maven build](pom.xml) | `com.example:ai-mail:0.0.1-SNAPSHOT`, Spring Boot 3.4.10 with Web, Thymeleaf, Security, JPA and Neo4j starters, MySQL Connector/J, Commons CSV 1.14.1, Jsoup 1.18.3 and spring-dotenv 4.0.0. H2 and Spring test/security-test are test dependencies |
-| [Project rules](AGENTS.md) | Preserve sync and OAuth behavior, configurable provider defaults and environment-based secrets. Run the Java suite for changes and pytest when changing the sidecar |
 
 ## Verification
 
@@ -262,7 +293,7 @@ Run the full Java suite from the project root. The test profile uses in-memory H
 
 The Java tests cover context/configuration, session security and CSRF, MVC contracts, mailbox ordering, shared Zoho/CSV ingestion, replay after failures, OAuth refresh and HTML cleanup, regex and model extraction, throttling and retries, embedding validation, graph projection, both retrieval strategies, reply policy and grounding, sidecar fallback, chat quote verification, scheduling conflicts and calendar encoding. Test helpers include a deterministic hash embedding service and graph fixtures. [Java tests](src/test/java/com/example/ai_mail) · [Test configuration](src/test/resources/application-test.properties)
 
-With the sidecar environment installed as above, run its tests from the repository root. The root and sidecar each have pytest discovery configuration. Tests exercise the FastAPI contracts, four-agent pipeline, mute rules, flat and graph retrieval, citation validation, query guard, driver access mode, provider configuration and failure handling with test doubles.
+With the sidecar environment installed as above, run its tests from the repository root. Tests exercise the FastAPI contracts, four-agent pipeline, mute rules, flat and graph retrieval, citation validation, query guard, driver access mode, provider configuration and failure handling with test doubles.
 
 ```sh
 agent-service/.venv/bin/python -m pytest -q
