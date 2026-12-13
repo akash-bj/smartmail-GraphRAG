@@ -19,6 +19,17 @@ public record GeneratedReply(String draftV1, String critiqueNotes, String finalR
         }
     }
 
+    private static final String REVIEW_NOTE = "First draft only. Check dates and details before sending.";
+
+    public static GeneratedReply forReview(String draft, String sourceId) {
+        return new GeneratedReply(draft, REVIEW_NOTE, draft, false, null,
+                new Citations(List.of(sourceId), List.of(), List.of()), List.of());
+    }
+
+    public boolean isReviewRequired() {
+        return REVIEW_NOTE.equals(critiqueNotes);
+    }
+
     public static GeneratedReply muted(String reason, String sourceId) {
         return new GeneratedReply("", "", "", true, reason,
                 new Citations(List.of(sourceId), List.of(), List.of()), List.of());

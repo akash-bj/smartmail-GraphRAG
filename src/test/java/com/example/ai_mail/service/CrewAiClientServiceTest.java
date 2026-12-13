@@ -85,6 +85,40 @@ class CrewAiClientServiceTest {
     }
 
     @Test
+    void offlineSidecarAndRejectedRefinementStillReturnAnEditableDraft() throws Exception {
+        server.stop(0);
+        server = null;
+        var chat = mock(NvidiaService.class);
+        var draft = mapper.createObjectNode().put("disposition", "DRAFT").put("draftV1", "Can you share the file?");
+        var invalid = mapper.createObjectNode().put("finalReply", "Review is due 2099-01-01 [fake].");
+        when(chat.completeJson(anyString(), any())).thenReturn(draft, invalid);
+        var service = new CrewAiClientService(graph, flat, new ReplyGenerationService(chat, mapper),
+                mapper, url, true, 1500, 2000);
+
+        var result = service.generate(email, CrewAiClientService.Mode.GRAPHRAG, true);
+        assertThat(result.finalReply()).isEqualTo("Can you share the file?");
+        assertThat(result.citations()).isEqualTo(citations);
+        assertThat(mapper.valueToTree(result).path("reviewRequired").asBoolean()).isTrue();
+        assertThat(result.agentTrace()).isEmpty();
+    }
+
+    @Test
+    void missingOptionalModelFieldsDoNotBlockTheReply() {
+        var chat = mock(NvidiaService.class);
+        when(chat.completeJson(anyString(), any())).thenReturn(
+                mapper.createObjectNode().put("draftV1", "First draft"),
+                mapper.createObjectNode().put("finalReply", "Can you share the file?"));
+        var service = new CrewAiClientService(graph, flat, new ReplyGenerationService(chat, mapper),
+                mapper, url, false, 1500, 2000);
+
+        var result = service.generate(email, CrewAiClientService.Mode.GRAPHRAG, true);
+        assertThat(result.finalReply()).isEqualTo("Can you share the file?");
+        assertThat(result.isReviewRequired()).isFalse();
+        assertThat(result.citations()).isEqualTo(citations);
+        verify(chat, times(2)).completeJson(anyString(), any());
+    }
+
+    @Test
     void malformedSidecarReplyFallsBack() {
         server.createContext("/health", exchange -> respond(exchange, "{\"status\":\"ok\",\"neo4j\":true}"));
         server.createContext("/agents/reply", exchange -> respond(exchange, "{\"muted\":false}"));

@@ -6,7 +6,11 @@ import com.example.ai_mail.model.GraphContextBundle;
 import com.example.ai_mail.service.CrewAiClientService;
 import com.example.ai_mail.service.EmailService;
 import com.example.ai_mail.service.GraphRagRetrievalService;
+import com.example.ai_mail.service.NvidiaService;
+import com.example.ai_mail.service.ReplyGenerationService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -54,6 +58,22 @@ public class ReplyController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "useCrewAi must be true or false");
         }
         return replies.generate(emails.findById(positive(id)), selected, Boolean.parseBoolean(useCrewAi));
+    }
+
+    @ExceptionHandler({ReplyGenerationService.InvalidReplyException.class, NvidiaService.InvalidJsonException.class})
+    ProblemDetail invalidReply() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "The model returned a reply that could not be verified. Please try again.");
+    }
+
+    @ExceptionHandler(NvidiaService.ProviderException.class)
+    ProblemDetail providerFailure(NvidiaService.ProviderException failure) {
+        if (failure.status() == 429) {
+            return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+                    "The model rate limit was reached. Wait a moment before generating another reply.");
+        }
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "The chat provider could not complete the request. Check the provider settings or try again later.");
     }
 
     private static long positive(long id) {

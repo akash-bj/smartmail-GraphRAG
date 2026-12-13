@@ -68,7 +68,13 @@ public class CrewAiClientService {
                 throw new IllegalStateException("The reply request was interrupted.", ex);
             }
         }
-        return nativeReplies.generate(email, context);
+        try {
+            return nativeReplies.generate(email, context);
+        } catch (ReplyGenerationService.RefinementFailedException failure) {
+            log.warn("Returning first draft for email {} after refinement failed ({}).",
+                    source.getId(), failure.getCause().getClass().getSimpleName());
+            return GeneratedReply.forReview(failure.draft, email.messageId());
+        }
     }
 
     private GeneratedReply requestReply(ReplyEmail email, Mode mode, GraphContextBundle context)

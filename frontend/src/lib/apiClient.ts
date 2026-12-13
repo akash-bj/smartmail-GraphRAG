@@ -85,7 +85,14 @@ export async function request(
     }
   }
   if (!response.ok) {
+    if (response.headers.get('content-type')?.includes('application/problem+json')) {
+      const problem = await response.json().catch(() => null)
+      if (typeof problem?.detail === 'string' && problem.detail)
+        throw new ApiError(response.status, problem.detail)
+    }
     const errors: Record<number, string> = {
+      429: 'Rate limit reached. Please try again shortly.',
+      502: 'The upstream service could not complete the request. Please try again.',
       403: 'Access denied.',
       404: 'This item could not be found.',
       409: 'Availability changed. Review the updated slot.',

@@ -136,6 +136,28 @@ public class NvidiaService implements TriageProvider {
         }
     }
 
+    public static class InvalidJsonException extends IllegalStateException {
+        InvalidJsonException() {
+            super("The model response must be a single JSON object.");
+        }
+    }
+
+    public static class ProviderException extends IllegalStateException {
+        private final int status;
+
+        public ProviderException(int status) {
+            super("Chat provider returned HTTP " + status);
+            this.status = status;
+        }
+
+        ProviderException(String message, Throwable cause) {
+            super(message, cause);
+            this.status = 0;
+        }
+
+        public int status() { return status; }
+    }
+
     public JsonNode completeJson(String instructions, JsonNode input) {
         try {
             String content = THINK.matcher(chat(instructions, input.toString(), true)).replaceAll("").strip();
@@ -143,10 +165,13 @@ public class NvidiaService implements TriageProvider {
                 content = content.substring(content.indexOf('\n') + 1, content.length() - 3).strip();
             }
             JsonNode result = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content);
-            if (result == null || !result.isObject()) throw new IOException("Expected a JSON object.");
+            if (result == null || !result.isObject()) throw new InvalidJsonException();
             return result;
+        } catch (JsonProcessingException exception) {
+            // Parser messages may contain private email text.
+            throw new InvalidJsonException();
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not obtain a structured reply from the chat provider.", exception);
+            throw new ProviderException("Could not reach the chat provider.", exception);
         }
     }
 
@@ -290,7 +315,7 @@ public class NvidiaService implements TriageProvider {
     }
 
     private String chat(String system, String prompt, boolean json, boolean ingestion) throws IOException {
-        if (apiKey.isBlank()) throw new IllegalStateException("The chat provider API key is not configured.");
+        if (apiKey.isBlank()) throw new ProviderException("The chat provider API key is not configured.", null);
         ObjectNode payload = mapper.createObjectNode();
         payload.put("model", model).put("temperature", 0.2).put("max_tokens", maxTokens);
         var messages = payload.putArray("messages");
@@ -306,7 +331,7 @@ public class NvidiaService implements TriageProvider {
         try {
             HttpResponse<String> response = http.send(request, ingestion);
             int status = response.statusCode();
-            if (status != 200) throw new IllegalStateException("Chat provider returned HTTP " + status);
+            if (status != 200) throw new ProviderException(status);
             JsonNode root = mapper.readTree(response.body());
             return root == null ? "" : root.path("choices").path(0).path("message").path("content").asText("");
         } catch (InterruptedException exception) {

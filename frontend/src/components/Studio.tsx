@@ -316,8 +316,11 @@ export default function Studio({
                   <div className="notice">Reply muted · {reply.muteReason}</div>
                 ) : (
                   <>
+                    {reply.reviewRequired && (
+                      <div className="notice">{reply.critiqueNotes}</div>
+                    )}
                     <label>
-                      Final reply
+                      {reply.reviewRequired ? 'Editable draft' : 'Final reply'}
                       <textarea
                         rows={6}
                         value={reply.finalReply}
@@ -342,7 +345,7 @@ export default function Studio({
                       {copied ? <Check /> : <Copy />}
                       {copied ? 'Copied!' : 'Copy Reply'}
                     </button>
-                    <details>
+                    {!reply.reviewRequired && <details>
                       <summary>Draft v1 &amp; critique notes</summary>
                       <div className="comparison">
                         <div>
@@ -354,7 +357,7 @@ export default function Studio({
                           <p>{reply.critiqueNotes}</p>
                         </div>
                       </div>
-                    </details>
+                    </details>}
                   </>
                 )}
                 <h4>Provenance citations</h4>

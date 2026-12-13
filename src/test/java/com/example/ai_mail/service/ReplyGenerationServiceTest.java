@@ -83,9 +83,40 @@ class ReplyGenerationServiceTest {
     }
 
     @Test
+    void addsIncomingIdOnceWithoutRetryWhenModelCitesOnlyHistory() throws Exception {
+        var result = refined("Review is pending [old].", "old#0");
+        ((com.fasterxml.jackson.databind.node.ArrayNode) result.at("/citations/emailIds")).remove(0);
+        when(chat.completeJson(anyString(), any())).thenReturn(draft, result);
+        var reply = replies.generate(ReplyEmail.from(source("Review", "Please review")), context);
+        assertThat(reply.citations().emailIds()).containsExactly("zoho:1", "old");
+        verify(chat, times(2)).completeJson(anyString(), any());
+    }
+
+    @Test
+    void retriesUnknownEvidenceAndRechecksInlineIds() throws Exception {
+        when(chat.completeJson(anyString(), any())).thenReturn(draft, refined("Check [fake]", "fake"),
+                refined("Check [old#0]", "old#0"), draft, refined("Check [fake]", "old#0"));
+        var email = ReplyEmail.from(source("Review", "Please review"));
+        assertThat(replies.generate(email, context).citations().emailIds()).containsExactly("zoho:1", "old");
+        assertThatThrownBy(() -> replies.generate(email, context)).hasMessageContaining("Inline citation");
+        verify(chat, times(6)).completeJson(anyString(), any());
+    }
+
+    @Test
+    void retriesOnlyRefinementWhenDateIsUnsupported() throws Exception {
+        when(chat.completeJson(anyString(), any())).thenReturn(draft, refined("Due 2027-12-31", "old#0"),
+                refined("Review is pending [old#0].", "old#0"));
+        var reply = replies.generate(ReplyEmail.from(source("Review", "Please review")), context);
+        assertThat(reply.finalReply()).isEqualTo("Review is pending [old#0].");
+        assertThat(reply.draftV1()).isEqualTo("Initial draft");
+        verify(chat).completeJson(contains("unsupported date"), any());
+        verify(chat, times(3)).completeJson(anyString(), any());
+    }
+
+    @Test
     void rejectsFabricatedDatesAndCitationIdsInRefinement() throws Exception {
         when(chat.completeJson(anyString(), any())).thenReturn(draft, refined("Due 2027-12-31", "old#0"),
-                draft, refined("Review [made-up]", "made-up"));
+                refined("Due 2028-01-01", "old#0"), draft, refined("Review [made-up]", "made-up"));
         var source = ReplyEmail.from(source("Review", "Please review"));
         assertThatThrownBy(() -> replies.generate(source, context)).hasMessageContaining("unsupported date");
         assertThatThrownBy(() -> replies.generate(source, context)).hasMessageContaining("unknown evidence");

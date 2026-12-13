@@ -33,6 +33,7 @@ export interface Detail {
 export interface Reply {
   draftV1: string
   critiqueNotes: string
+  reviewRequired?: boolean
   finalReply: string
   muted: boolean
   muteReason: string

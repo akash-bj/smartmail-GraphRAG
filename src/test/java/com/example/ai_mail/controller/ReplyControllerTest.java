@@ -8,6 +8,8 @@ import com.example.ai_mail.service.CrewAiClientService;
 import com.example.ai_mail.service.EmailNotFoundException;
 import com.example.ai_mail.service.EmailService;
 import com.example.ai_mail.service.GraphRagRetrievalService;
+import com.example.ai_mail.service.NvidiaService;
+import com.example.ai_mail.service.ReplyGenerationService.UnsupportedReplyDateException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -54,6 +56,26 @@ class ReplyControllerTest {
                         .with(user("test-user")).with(csrf())).andExpect(status().isOk());
         verify(replies).generate(source, CrewAiClientService.Mode.GRAPHRAG, true);
         verify(replies).generate(source, CrewAiClientService.Mode.FLATRAG, false);
+    }
+
+    @Test
+    void returnsBadGatewayWhenRefinementStillCitesAnUnsupportedDate() throws Exception {
+        when(emails.findById(1)).thenReturn(source);
+        when(replies.generate(source, CrewAiClientService.Mode.GRAPHRAG, true))
+                .thenThrow(new UnsupportedReplyDateException());
+        mvc.perform(post(GENERATE).with(user("test-user")).with(csrf()))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("could not be verified")));
+    }
+
+    @Test
+    void reportsRateLimitAfterTransportRetries() throws Exception {
+        when(emails.findById(1)).thenReturn(source);
+        when(replies.generate(source, CrewAiClientService.Mode.GRAPHRAG, true))
+                .thenThrow(new NvidiaService.ProviderException(429));
+        mvc.perform(post(GENERATE).with(user("test-user")).with(csrf()))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("rate limit")));
     }
 
     @Test

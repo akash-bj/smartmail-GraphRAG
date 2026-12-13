@@ -2,6 +2,8 @@ package com.example.ai_mail.service;
 
 import com.example.ai_mail.model.EmailAnalysis;
 import com.example.ai_mail.model.IncomingEmail;
+import com.example.ai_mail.model.GraphContextBundle;
+import com.example.ai_mail.model.ReplyEmail;
 import com.example.ai_mail.model.TriageResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -146,6 +148,37 @@ class NvidiaServiceTest {
 
         assertThatThrownBy(() -> structured.extract(incoming)).hasMessageContaining("401");
         verify(http).send(any(HttpRequest.class), any());
+    }
+
+    private final ReplyEmail request = new ReplyEmail("zoho:249", "sam@example.test", "Symposium",
+            "When does it start?", null, "WORK", 0, true);
+    private final GraphContextBundle evidence = new GraphContextBundle("Incoming email [email zoho:249]",
+            new GraphContextBundle.Citations(List.of("zoho:249"), List.of(), List.of()));
+
+    @Test
+    void recoversFromInvalidJsonAtEachStageAndAddsIncomingIdToEmptyList() throws Exception {
+        String draft = """
+                {"disposition":"DRAFT","draftV1":"The date is unconfirmed."}
+                """;
+        String refined = """
+                {"finalReply":"The date is unconfirmed.","critiqueNotes":"No confirmed date found.",
+                 "citations":{"emailIds":[],"topics":[],"taskIds":[]}}
+                """;
+        doReturn(response(200, "{broken"), response(200, draft), response(200, "[]"), response(200, refined))
+                .when(http).send(any(HttpRequest.class), any());
+        var reply = new ReplyGenerationService(structured, mapper).generate(request, evidence);
+        assertThat(reply.citations().emailIds()).containsExactly("zoho:249");
+        assertThat(reply.finalReply()).isEqualTo("The date is unconfirmed.");
+        verify(http, times(4)).send(any(HttpRequest.class), any());
+    }
+
+    @Test
+    void exhaustedRateLimitDoesNotTriggerAnotherGenerationAttempt() throws Exception {
+        doReturn(response(429, "")).when(http).send(any(HttpRequest.class), any());
+        var replies = new ReplyGenerationService(structured, mapper);
+        assertThatThrownBy(() -> replies.generate(request, evidence))
+                .isInstanceOf(NvidiaService.ProviderException.class).hasMessageContaining("429");
+        verify(http, times(3)).send(any(HttpRequest.class), any());
     }
 
     @SuppressWarnings("unchecked")
